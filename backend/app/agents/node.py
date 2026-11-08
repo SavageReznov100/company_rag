@@ -9,8 +9,8 @@ from langchain.messages import HumanMessage, AIMessage, SystemMessage
 from app.llm.prompt.prompts import CATEGORIZATION_SYSTEM_PROMPT, QUERY_REWRITE_PROMPT , SYSTEM_PROMPT , CONVERSATION_SYSTEM_PROMPT
 from app.llm.models.models import jina_reranker, model , model2,model3
 from app.retrieval.retrieval import VectorDB
-from langgraph.checkpoint.memory import InMemorySaver
 from langchain.agents.middleware import ModelCallLimitMiddleware
+from app.observability.traceable import trace_run
 
 
 
@@ -35,14 +35,13 @@ async def initialNode(state):
         model=model3,
         tools=[],
         response_format=InitialNodeResponse,
-        checkpointer=InMemorySaver(),
-         middleware=[
-        ModelCallLimitMiddleware(
-            thread_limit=10,
-            run_limit=5,
-            exit_behavior="end",
-        ),
-    ],
+        middleware=[
+            ModelCallLimitMiddleware(
+                thread_limit=10,
+                run_limit=5,
+                exit_behavior="end",
+            ),
+        ],
     )
 
     response = await agent.ainvoke(
@@ -160,11 +159,25 @@ async def retrieverNode(state):
         logger.warning("No documents retrieved, skipping Jina rerank")
         return {"retrievedDocuments": []}
 
-    # Jina rerank payload: base config + query (last user text) + flattened docs.
+    reranked_docs = jina_rerank_documents(str(last_text), flattened_docs)
+
+    return {"retrievedDocuments" : reranked_docs}
+
+
+@trace_run(name="jina_rerank", tags=["rerank"])
+def jina_rerank_documents(query: str, documents: list):
+    """Rerank retrieved documents via the Jina AI rerank API.
+
+    This is a plain HTTP call (``requests.post``) and therefore is not
+    auto-instrumented by LangChain/LangGraph. Wrapping it with ``@trace_run``
+    surfaces its inputs, outputs, latency and errors as a child run inside the
+    current LangSmith trace.
+    """
+    # Jina rerank payload: base config + query + flattened docs.
     data = {
         **jina_reranker["data"],
-        "query": last_text,
-        "documents": [doc.page_content for doc in flattened_docs],
+        "query": query,
+        "documents": [doc.page_content for doc in documents],
     }
 
     # Fail fast with an actionable message instead of Jina's cryptic 401.
@@ -194,17 +207,17 @@ async def retrieverNode(state):
     # already sorted by relevance; map indices back to the original documents.
     results = response.json().get("results", [])
     reranked_docs = [
-        flattened_docs[result["index"]]
+        documents[result["index"]]
         for result in results
         if isinstance(result.get("index"), int)
-        and 0 <= result["index"] < len(flattened_docs)
+        and 0 <= result["index"] < len(documents)
     ]
 
     if not reranked_docs:
         logger.warning("Jina rerank returned no usable results, keeping original order")
-        reranked_docs = flattened_docs
+        reranked_docs = documents
 
-    return {"retrievedDocuments" : reranked_docs}
+    return reranked_docs
 
 
 async def agentNode(state):

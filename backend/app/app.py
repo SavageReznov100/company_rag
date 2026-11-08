@@ -27,7 +27,6 @@ from app.db.db import (
     create_db_and_tables,
     get_async_session,
     get_user_db,
-    user_departments,
 )
 from app.db.schema import (
     ChatMessage,
@@ -54,10 +53,11 @@ from fastapi import UploadFile, File
 from loguru import logger
 
 from app.ingestion.versioning.manager import prepare_new_version
+from app.observability.traceable import init_langsmith, langgraph_run_config
 
 load_dotenv()
 
-SECRET = os.getenv("JWT_SECRET",)
+SECRET = os.getenv("JWT_SECRET", "change-me-in-production")
 
 # Directory where uploaded source documents are persisted before ingestion.
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "./data/uploads"))
@@ -117,6 +117,10 @@ current_superuser = fastapi_users.current_user(active=True, superuser=True)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await create_db_and_tables()
+
+    # Initialise LangSmith tracing before compiling the agent so every graph
+    # invocation is auto-instrumented. Degrades gracefully when no API key is set.
+    init_langsmith()
 
     # Persist LangGraph conversation state (keyed by ``thread_id``) in Postgres.
     checkpoint_uri = DATABASE_URL.replace("postgresql+psycopg://", "postgresql://")
@@ -271,7 +275,7 @@ async def delete_role(
 async def list_users(session: AsyncSession = Depends(get_async_session)):
     result = await session.execute(
         select(User)
-        .options(selectinload(User.roles), selectinload(User.departments))
+        .options(selectinload(User.roles))
         .order_by(User.email)
     )
     users = result.unique().scalars().all()
@@ -283,7 +287,6 @@ async def list_users(session: AsyncSession = Depends(get_async_session)):
             "is_superuser": user.is_superuser,
             "is_verified": user.is_verified,
             "roles": [role.name for role in user.roles],
-            "departments": [department.name for department in user.departments],
         }
         for user in users
     ]
@@ -372,9 +375,10 @@ async def upload_document(
     # parent row must exist before a version can be created.
     title = destination.stem
 
-    # ``documents.department`` stores a single department name; use the user's
-    # first department, falling back to a default until the AI learns it.
-    department = user.departments[0].name if user.departments else "General"
+    # ``documents.department`` stores a single department name; source of truth is
+    # the user's semantic memory (UserMemory), falling back to "General".
+    remembered_department = (await _load_user_memory(session, user)).get("department")
+    department = remembered_department or "General"
 
     document_values = await prepare_new_version(session, department, title)
     doc_id, department, version = document_values
@@ -425,26 +429,27 @@ async def query_documents(
         ]
     )
 
-   #  Chat: run a user message straight through the agent graph.
+   #  Chat: checkpoint-authoritative — client sends only the new user turn;
+  # prior history is loaded from the Postgres checkpointer by thread_id.
 
-def _chat_history_to_langchain(payload: ChatRequest) -> list:
-    """Convert a ``ChatRequest`` payload into LangChain message objects."""
-    if payload.messages is not None:
-        history = []
-        for message in payload.messages:
-            if message.role in ("user", "human"):
-                history.append(HumanMessage(content=message.content))
-            elif message.role in ("assistant", "ai"):
-                history.append(AIMessage(content=message.content))
-        if history:
-            return history
+def _new_user_message(payload: ChatRequest) -> HumanMessage:
+    """Extract the single new user turn from a checkpoint-authoritative payload.
 
-    if payload.message:
-        return [HumanMessage(content=payload.message)]
+    Prior turns must not be resent; they live in the Postgres checkpoint.
+    """
+    if payload.message and payload.message.strip():
+        return HumanMessage(content=payload.message.strip())
+
+    if payload.messages:
+        # Soft compat: accept a one-item list (or take the last user turn only).
+        for message in reversed(payload.messages):
+            if message.role in ("user", "human") and message.content.strip():
+                return HumanMessage(content=message.content.strip())
 
     raise HTTPException(
         status.HTTP_400_BAD_REQUEST,
-        "Provide either `messages` (a list) or `message` (a single string).",
+        "Provide `message` (the new user turn). Do not resend full history; "
+        "the server loads it from the conversation checkpoint.",
     )
 
 
@@ -465,38 +470,37 @@ def _agent_error_status(err: Exception) -> int:
     return status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
-async def _remember_department(session: AsyncSession, user: User, department_name: str) -> None:
-    """Persist an AI-inferred department to user memory and the user's department link."""
+async def _remember_fact(
+    session: AsyncSession, user: User, key: str, value: str
+) -> None:
+    """Upsert a single durable fact into the user's semantic memory.
+
+    ``UserMemory`` is the semantic (long-term) store; this is the only write path
+    for facts learned about a user. Chat transcripts are never written here.
+    """
     memory = await session.scalar(
         select(UserMemory).where(
-            UserMemory.user_id == user.id, UserMemory.key == "department"
+            UserMemory.user_id == user.id, UserMemory.key == key
         )
     )
     if memory is None:
-        session.add(UserMemory(user_id=user.id, key="department", value=department_name))
+        session.add(UserMemory(user_id=user.id, key=key, value=value))
     else:
-        memory.value = department_name
+        memory.value = value
+    await session.flush()
 
-    department = await session.scalar(
-        select(Department).where(Department.name == department_name)
-    )
-    if department is None:
-        department = Department(name=department_name)
-        session.add(department)
-        await session.flush()
 
-    existing = await session.execute(
-        select(user_departments).where(
-            user_departments.c.user_id == user.id,
-            user_departments.c.department_id == department.id,
-        )
+async def _load_user_memory(session: AsyncSession, user: User) -> dict[str, str]:
+    """Load all of a user's semantic facts in a single indexed query."""
+    rows = await session.execute(
+        select(UserMemory.key, UserMemory.value).where(UserMemory.user_id == user.id)
     )
-    if existing.first() is None:
-        await session.execute(
-            user_departments.insert().values(
-                user_id=user.id, department_id=department.id
-            )
-        )
+    return {key: value for key, value in rows.all()}
+
+
+async def _remember_department(session: AsyncSession, user: User, department_name: str) -> None:
+    """Persist an AI-inferred department to semantic memory (the sole source of truth)."""
+    await _remember_fact(session, user, "department", department_name)
     await session.commit()
 
 
@@ -507,33 +511,37 @@ async def chat(
     user: User = Depends(current_active_user),
     session: AsyncSession = Depends(get_async_session),
 ) -> ChatResponse:
-    """Run the conversation history through the compiled LangGraph agent.
+    """Append one user turn to a checkpointed thread and return full history.
 
-    The graph receives the message history via ``MessagesState`` and handles
-    all routing internally (categorization, query rewrite, retrieval,
-    synthesis). The final state is echoed back: the full message history plus
-    the ``nextNode`` chosen by ``initial_node``.
+    Semantic (long-term) facts about the user are read from the ``UserMemory``
+    table and projected into this turn's input. Episodic (thread-scoped) chat
+    history is loaded from the Postgres checkpointer by ``conversation_id``
+    (used as ``thread_id``); the client must send only the new user turn.
+    The response transcript is the checkpointed ``messages`` channel — the single
+    source of truth.
     """
-    history = _chat_history_to_langchain(payload)
+    new_message = _new_user_message(payload)
+    thread_id = payload.conversation_id or str(uuid.uuid4())
 
-    # Seed the conversation with the department the AI already learned about
-    # this user (memory persists across conversations via ``user_memory``).
-    remembered_department = await session.scalar(
-        select(UserMemory.value).where(
-            UserMemory.user_id == user.id, UserMemory.key == "department"
-        )
-    )
-    if not remembered_department and user.departments:
-        remembered_department = user.departments[0].name
+    # Load semantic (long-term) memory once per request. These facts are the
+    # source of truth; the checkpoint may hold a stale per-thread copy, so we
+    # always project the latest values into this turn's input.
+    user_facts = await _load_user_memory(session, user)
+    remembered_department = user_facts.get("department")
 
-    invoke_input: dict = {"messages": history}
+    invoke_input: dict = {"messages": [new_message]}
     if remembered_department:
         invoke_input["department"] = remembered_department
 
     try:
+        run_config = langgraph_run_config(
+            thread_id=thread_id,
+            user_id=str(user.id),
+            conversation_id=thread_id,
+        )
         final_state = await request.app.state.agent.ainvoke(
             invoke_input,
-            {"configurable": {"thread_id": payload.conversation_id}},
+            run_config,
         )
     except Exception as err:
         logger.exception("Agent graph failed")
@@ -546,11 +554,43 @@ async def chat(
     if inferred_department:
         await _remember_department(session, user, inferred_department)
 
+    raw_messages = list(final_state.get("messages") or [])
+    chat_messages: list[ChatMessage] = []
+    for msg in raw_messages:
+        if getattr(msg, "type", None) not in ("human", "ai"):
+            continue
+        content = str(getattr(msg, "text", None) or getattr(msg, "content", "") or "").strip()
+        if not content:
+            continue
+        chat_messages.append(ChatMessage(role=msg.type, content=content))
+
+    handled_status = final_state.get("status")
+    trailing_ai = next(
+        (m for m in reversed(chat_messages) if m.role == "ai"),
+        None,
+    )
+    if handled_status or trailing_ai is None:
+        logger.warning(
+            "Chat turn incomplete thread_id={} nextNode={} status={!r} trailing_ai={}",
+            thread_id,
+            final_state.get("nextNode"),
+            handled_status,
+            trailing_ai is not None,
+        )
+    if trailing_ai is None:
+        # Guarantee the UI always receives an assistant turn for this request.
+        fallback = (
+            f"Sorry, I could not complete that request. ({handled_status})"
+            if handled_status
+            else "Sorry, I could not generate a reply. Please try again."
+        )
+        chat_messages.append(ChatMessage(role="ai", content=fallback))
+        # Keep checkpoint aligned when the graph exited without an AI message.
+        raw_messages.append(AIMessage(content=fallback))
+
     return ChatResponse(
-        messages=[
-            ChatMessage(role=msg.type, content=str(msg.text))
-            for msg in final_state.get("messages", [])
-        ],
+        conversation_id=thread_id,
+        messages=chat_messages,
         next_node=final_state.get("nextNode"),
     )
 
