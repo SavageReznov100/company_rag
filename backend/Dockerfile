@@ -42,9 +42,9 @@ COPY main.py ./
 # Make the uv-managed virtualenv binaries (uvicorn) available on PATH.
 ENV PATH="/app/.venv/bin:$PATH"
 
-EXPOSE 8000
+EXPOSE 10000
 
 # varlock resolves + validates env (pulling secrets from Infisical via
 # INFISICAL_CLIENT_ID/SECRET) at container start, then execs the app with it.
 ENTRYPOINT ["varlock", "run", "--"]
-CMD ["uvicorn", "app.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.app:app", "--host", "0.0.0.0", "--port", "8000"]CMD ["sh", "-c", "exec uvicorn app.app:app --host 0.0.0.0 --port ${PORT:-10000}"]
