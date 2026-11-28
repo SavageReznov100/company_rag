@@ -15,11 +15,7 @@ from langchain_core.documents import BaseDocumentCompressor, Document
 def _default_pinecone_index() -> Index:
     """Build the default Pinecone index handle (raw SDK client)."""
     pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
-    index_name = os.getenv("PINECONE_INDEX_NAME") or os.getenv("PINECONE_INDEX")
-    if not index_name:
-        raise ValueError(
-            "PINECONE_INDEX_NAME (or PINECONE_INDEX) environment variable is not set"
-        )
+    index_name = os.environ["PINECONE_INDEX"]
     return pc.Index(index_name)
 
 def _default_embeddings() -> Embeddings:

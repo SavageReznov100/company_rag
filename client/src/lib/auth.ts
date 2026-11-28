@@ -1,32 +1,18 @@
-export const TOKEN_STORAGE_KEY = "rag.access_token";
-export const USER_STORAGE_KEY = "rag.user";
+// The access token lives in an httpOnly cookie set by the backend
+// (POST /auth/cookie/login). JavaScript can't read it, so an XSS bug can't
+// steal it. The only browser-side data we keep is chat history under
+// `rag.*`, and that is wiped on sign-out and on 401.
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-}
+const STORAGE_PREFIX = "rag.";
 
-export function saveSession(token: string, user?: unknown): void {
+/** Remove every `rag.*` localStorage entry, including chat history and keys
+ *  left over from the old token-in-localStorage setup. */
+export function clearLocalData(): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  if (user !== undefined) {
-    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  const keys: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
   }
-}
-
-export function clearSession(): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.localStorage.removeItem(USER_STORAGE_KEY);
-}
-
-export function getStoredUser<T>(): T | null {
-  if (typeof window === "undefined") return null;
-  const raw = window.localStorage.getItem(USER_STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
+  keys.forEach((key) => window.localStorage.removeItem(key));
 }

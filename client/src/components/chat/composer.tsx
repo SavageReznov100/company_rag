@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { IconArrowUp } from "@tabler/icons-react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { UploadDialog } from "@/components/forms/upload-dialog";
 
 const easeOut = "ease-[cubic-bezier(0.23,1,0.32,1)]";
 const press = `${easeOut} transition-[scale,background-color] duration-150 active:scale-[0.96] motion-reduce:active:scale-100`;
@@ -20,6 +22,7 @@ type Props = {
 
 export function Composer({ draft, onDraft, streaming, onSend }: Props) {
   const canSend = draft.trim().length > 0 && !streaming;
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
 
   return (
     <form
@@ -51,6 +54,18 @@ export function Composer({ draft, onDraft, streaming, onSend }: Props) {
         />
         <div className="flex items-center gap-1.5">
           <div className="grow" />
+          <Button
+            aria-label="Upload document"
+            disabled={streaming}
+            size="icon-sm"
+            variant="outline"
+            className={press}
+            type="button"
+            onClick={() => setIsUploadOpen(true)}
+          >
+            <Upload className="size-4" />
+          </Button>
+          <UploadDialog onOpenChange={setIsUploadOpen} open={isUploadOpen} />
           <Button
             aria-label="Send"
             className={cn(

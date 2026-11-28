@@ -9,70 +9,78 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { connectApi } from "@/api/connect.api";
 import type { UserRead } from "@/api/connect.types";
-import {
-  clearSession,
-  getStoredToken,
-  getStoredUser,
-  saveSession,
-} from "@/lib/auth";
+import { clearLocalData } from "@/lib/auth";
 
 interface AuthContextValue {
-  token: string | null;
   user: UserRead | null;
   isAuthenticated: boolean;
   hydrated: boolean;
-  setSession: (token: string, user: UserRead | null) => void;
-  signOut: () => void;
+  /** Call after the login request has set the auth cookie. */
+  setUser: (user: UserRead) => void;
+  signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<UserRead | null>(null);
+  const queryClient = useQueryClient();
+  const [user, setUserState] = useState<UserRead | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  useEffect(() => {
-    setToken(getStoredToken());
-    setUser(getStoredUser<UserRead>());
-    setHydrated(true);
-  }, []);
+  // Wipe everything the previous user left in the browser.
+  const resetLocalState = useCallback(() => {
+    clearLocalData();
+    queryClient.clear();
+    setUserState(null);
+  }, [queryClient]);
 
+  // The cookie is unreadable from JS, so ask the server who we are.
   useEffect(() => {
-    const onUnauthorized = () => {
-      setToken(null);
-      setUser(null);
+    let cancelled = false;
+    connectApi
+      .getMe()
+      .then((me) => {
+        if (!cancelled) setUserState(me);
+      })
+      .catch(() => {
+        // 401 → not signed in; the unauthorized handler cleans up.
+      })
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener("rag:unauthorized", onUnauthorized);
-    return () => window.removeEventListener("rag:unauthorized", onUnauthorized);
   }, []);
 
-  const setSession = useCallback(
-    (nextToken: string, nextUser: UserRead | null) => {
-      saveSession(nextToken, nextUser ?? undefined);
-      setToken(nextToken);
-      setUser(nextUser);
-    },
-    [],
-  );
+  useEffect(() => {
+    window.addEventListener("rag:unauthorized", resetLocalState);
+    return () => window.removeEventListener("rag:unauthorized", resetLocalState);
+  }, [resetLocalState]);
 
-  const signOut = useCallback(() => {
-    clearSession();
-    setToken(null);
-    setUser(null);
-  }, []);
+  const setUser = useCallback((next: UserRead) => setUserState(next), []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await connectApi.signOut(); // server clears the httpOnly cookie
+    } catch {
+      // Already expired / offline: still clear local state below.
+    }
+    resetLocalState();
+  }, [resetLocalState]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      token,
       user,
-      isAuthenticated: !!token,
+      isAuthenticated: !!user,
       hydrated,
-      setSession,
+      setUser,
       signOut,
     }),
-    [token, user, hydrated, setSession, signOut],
+    [user, hydrated, setUser, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

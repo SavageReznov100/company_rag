@@ -5,7 +5,9 @@ import requests
 from loguru import logger
 from pydantic import BaseModel, Field
 from langchain.agents import create_agent
+from langgraph.graph import END
 from langchain.messages import HumanMessage, AIMessage, SystemMessage
+from app.agents.middleware import fallback
 from app.llm.prompt.prompts import CATEGORIZATION_SYSTEM_PROMPT, QUERY_REWRITE_PROMPT , SYSTEM_PROMPT , CONVERSATION_SYSTEM_PROMPT
 from app.llm.models.models import jina_reranker, model , model2,model3
 from app.retrieval.retrieval import VectorDB
@@ -27,25 +29,32 @@ class InitialNodeResponse(BaseModel):
     )
 
 
+# Built once and reused: constructing the agent per call adds latency to
+# every turn.
+classifier = create_agent(
+    model=model3,
+    tools=[],
+    response_format=InitialNodeResponse,
+    middleware=[
+        ModelCallLimitMiddleware(
+            thread_limit=10,
+            run_limit=5,
+            exit_behavior="end",
+        ),fallback
+    ],
+)
+
+# Plain chat model for free-text generation. `classifier` is an agent graph
+# (dict in, state dict out) and must only be used by initialNode.
+chat_model = model.with_fallbacks([model2])
+
+
 async def initialNode(state):
     message_history = state["messages"]
     sys_msg = SystemMessage(CATEGORIZATION_SYSTEM_PROMPT)
 
-    agent = create_agent(
-        model=model3,
-        tools=[],
-        response_format=InitialNodeResponse,
-        middleware=[
-            ModelCallLimitMiddleware(
-                thread_limit=10,
-                run_limit=5,
-                exit_behavior="end",
-            ),
-        ],
-    )
-
-    response = await agent.ainvoke(
-        {"messages":[sys_msg , *message_history] }
+    response = await classifier.ainvoke(
+        {"messages": [sys_msg, *message_history]}
     )
 
     result = response["structured_response"]
@@ -55,57 +64,31 @@ async def initialNode(state):
         state_update["department"] = result.department
     return state_update
 
-'''
-async def initialNode(state):
-    """Classify the latest message as QUERY_REWRITE or OUT_OF_SCOPE.
-
-    Uses a plain Cohere completion (not ``create_agent``) because LangChain's
-    ``create_agent`` forces ``tool_choice="any"`` when a ``response_format`` is
-    supplied, which the Cohere Chat API rejects with HTTP 422.
-    """
-    message_history = state["messages"]
-    sys_msg = SystemMessage(CATEGORIZATION_SYSTEM_PROMPT)
-
-    response = await model3.ainvoke([sys_msg, *message_history])
-
-    content = str(response.content).strip()
-    # The model may wrap the JSON in markdown fences; strip them if present.
-    if content.startswith("```"):
-        content = content.strip("`")
-        if content.startswith("json"):
-            content = content[4:].strip()
-
-    try:
-        payload = json.loads(content)
-        next_node = str(payload.get("nextNode", "")).strip()
-    except (json.JSONDecodeError, AttributeError):
-        next_node = ""
-
-    if next_node not in ("QUERY_REWRITE", "OUT_OF_SCOPE"):
-        raise ValueError(
-            "initialNode produced an invalid nextNode "
-            f"(got {next_node!r}). Raw response: {response.content!r}"
-        )
-
-    return {"nextNode": next_node}
-'''
-
 
 async def nextNode(state):
-    if state["nextNode"] == "QUERY_REWRITE":
+    if state.get("status"):
+        return END
+    route = state.get("nextNode")
+    if route == "QUERY_REWRITE":
         return "queryRewriteNode"
-    if state['nextNode'] == "OUT_OF_SCOPE":
+    if route == "OUT_OF_SCOPE":
         return "outOfScopeNode"
-    if state['nextNode'] == "CONVERSATION":
-        return "conversationNode"  
-    raise ValueError(f"Unknown nextNode value: {state['nextNode']!r}")
+    if route == "CONVERSATION":
+        return "conversationNode"
+    raise ValueError(f"Unknown nextNode value: {route!r}")
 
+
+
+def _with_user_context(prompt: str, state) -> str:
+    """Append the per-turn user profile block (if any) to a system prompt."""
+    context = state.get("userContext")
+    return f"{prompt}\n\n{context}" if context else prompt
 
 
 async def conversationNode(state):
     message_history = state["messages"]
-    sys_msg = SystemMessage(CONVERSATION_SYSTEM_PROMPT)
-    response = await model3.ainvoke([sys_msg, *message_history])
+    sys_msg = SystemMessage(_with_user_context(CONVERSATION_SYSTEM_PROMPT, state))
+    response = await chat_model.ainvoke([sys_msg, *message_history])
     return {"messages": [response]}
 
 
@@ -118,11 +101,13 @@ async def queryRewriteNode(state):
     """
     question = state["messages"][-1].content
 
-    response = await model3.ainvoke(
-        QUERY_REWRITE_PROMPT.format(question=question)
+    response = await chat_model.ainvoke(
+        QUERY_REWRITE_PROMPT.format(
+            question=question, user_context=state.get("userContext") or ""
+        )
     )
 
-    content = str(response.content).strip()
+    content = response.text.strip()
     # The model may wrap the JSON in markdown fences; strip them if present.
     if content.startswith("```"):
         content = content.strip("`")
@@ -229,7 +214,7 @@ async def agentNode(state):
         )
     
     retrieved_docs_to_string = format_documents_as_string(state["retrievedDocuments"])
-    sys_msg = SystemMessage(SYSTEM_PROMPT)
+    sys_msg = SystemMessage(_with_user_context(SYSTEM_PROMPT, state))
 
     human_msg = HumanMessage(f'''
       User Question:
@@ -241,7 +226,7 @@ async def agentNode(state):
         ''')
 
     # A raw chat model accepts a list of messages (not a graph-state dict).
-    response = await model3.ainvoke([sys_msg, human_msg])
+    response = await chat_model.ainvoke([sys_msg, human_msg])
     return {"messages": [response]}
 
 async def outOfScopeNode(state):

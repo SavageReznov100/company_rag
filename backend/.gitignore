@@ -9,8 +9,10 @@ wheels/
 # Virtual environments
 .venv
 
-# Environment variables
+# Environment variables (.env.schema IS committed — it holds no secret values)
 .env
+.env.*
+!.env.schema
 
 # Local SQLite database (root-level only — app/db/ holds source code)
 /db/

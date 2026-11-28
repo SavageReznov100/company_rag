@@ -3,22 +3,30 @@
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { connectApi } from "@/api/connect.api";
-import { useSignIn, useSignUp } from "@/api/connect.hooks";
+import {
+  useDepartmentOptions,
+  useSignIn,
+  useSignUp,
+} from "@/api/connect.hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import { useAuth } from "./auth-context";
 
 type Mode = "signin" | "signup";
 
 export function AuthPage() {
-  const { setSession } = useAuth();
+  const { setUser } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [department, setDepartment] = useState("");
 
   const signIn = useSignIn();
   const signUp = useSignUp();
+  const departments = useDepartmentOptions();
 
   const loading = signIn.isPending || signUp.isPending;
 
@@ -28,16 +36,24 @@ export function AuthPage() {
 
     try {
       if (mode === "signin") {
-        const { access_token } = await signIn.mutateAsync({ email, password });
-        setSession(access_token, null);
-        const user = await connectApi.getMe();
-        setSession(access_token, user);
+        await signIn.mutateAsync({ email, password });
+        setUser(await connectApi.getMe());
         return;
       }
 
       const createdUser = await signUp.mutateAsync({ email, password });
-      const { access_token } = await signIn.mutateAsync({ email, password });
-      setSession(access_token, createdUser);
+      // Login sets the cookie, so the profile call below is authenticated.
+      await signIn.mutateAsync({ email, password });
+      try {
+        await connectApi.updateProfile({
+          department,
+          ...(fullName.trim() ? { full_name: fullName.trim() } : {}),
+        });
+      } catch {
+        // Non-fatal: the app prompts for a department on first load.
+        toast.error("Couldn't save your department. You'll be asked again.");
+      }
+      setUser(createdUser);
     } catch {
       // Error toasts are surfaced by the useSignIn/useSignUp hooks.
     }
@@ -59,6 +75,27 @@ export function AuthPage() {
           </p>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+            {!isSignIn && (
+              <div>
+                <Label
+                  className="font-medium text-foreground text-sm"
+                  htmlFor="full-name"
+                >
+                  Full name{" "}
+                  <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  autoComplete="name"
+                  className="mt-2"
+                  id="full-name"
+                  maxLength={120}
+                  name="full-name"
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Ada Okafor"
+                  value={fullName}
+                />
+              </div>
+            )}
             <div>
               <Label
                 className="font-medium text-foreground text-sm dark:text-foreground"
@@ -97,6 +134,50 @@ export function AuthPage() {
                 value={password}
               />
             </div>
+            {!isSignIn && (
+              <div>
+                <Label
+                  className="font-medium text-foreground text-sm"
+                  htmlFor="department"
+                >
+                  Department
+                </Label>
+                <select
+                  className="mt-2 h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+                  disabled={departments.isLoading}
+                  id="department"
+                  name="department"
+                  onChange={(event) => setDepartment(event.target.value)}
+                  required
+                  value={department}
+                >
+                  <option disabled value="">
+                    {departments.isLoading ? "Loading…" : "Select your department"}
+                  </option>
+                  {departments.data?.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-muted-foreground text-xs">
+                  Decides which documents you can search. Only an administrator
+                  can change it later.
+                </p>
+                {departments.isError && (
+                  <p className="mt-1.5 text-destructive text-xs">
+                    Couldn&apos;t load departments.{" "}
+                    <button
+                      className="underline"
+                      onClick={() => departments.refetch()}
+                      type="button"
+                    >
+                      Retry
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
             <Button
               className="mt-4 w-full py-2 font-medium"
               disabled={loading}

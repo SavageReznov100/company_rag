@@ -2,8 +2,8 @@ import os
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime
+from urllib.parse import quote
 
-from dotenv import load_dotenv
 from fastapi import Depends
 from fastapi_users_db_sqlalchemy import (
     SQLAlchemyBaseUserTableUUID,
@@ -22,11 +22,15 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-load_dotenv()
-
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql+psycopg://rag:ragpassword@localhost:5432/rag",
+# Built from the POSTGRES_* vars in .env.schema (injected by varlock). The
+# user/password are percent-encoded so characters like "/", "@" or ":" in the
+# password can't break URL parsing (SQLAlchemy and psycopg both decode them).
+DATABASE_URL = (
+    "postgresql+psycopg://"
+    f"{quote(os.environ['POSTGRES_USER'], safe='')}:"
+    f"{quote(os.environ['POSTGRES_PASSWORD'], safe='')}"
+    f"@{os.environ['POSTGRES_HOST']}:{os.environ['POSTGRES_PORT']}"
+    f"/{os.environ['POSTGRES_DB']}"
 )
 
 
@@ -44,20 +48,6 @@ user_roles = Table(
     ),
     Column(
         "role_id", GUID, ForeignKey("role.id", ondelete="CASCADE"), primary_key=True
-    ),
-)
-
-user_departments = Table(
-    "user_departments",
-    Base.metadata,
-    Column(
-        "user_id", GUID, ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
-    ),
-    Column(
-        "department_id",
-        GUID,
-        ForeignKey("department.id", ondelete="CASCADE"),
-        primary_key=True,
     ),
 )
 
@@ -121,29 +111,21 @@ class Department(Base):
     )
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    users: Mapped[list["User"]] = relationship(
-        secondary=user_departments, back_populates="departments"
-    )
-
 
 class User(SQLAlchemyBaseUserTableUUID, Base):
     roles: Mapped[list["Role"]] = relationship(
         secondary=user_roles, back_populates="users"
-    )
-    departments: Mapped[list["Department"]] = relationship(
-        secondary=user_departments,
-        back_populates="users",
-        # Eagerly load departments whenever a User is loaded; lazy loading a
-        # relationship raises MissingGreenlet in async context.
-        lazy="selectin",
     )
 
 
 class UserMemory(Base):
     """Key/value facts the AI learns about a user over time (Claude-style memory).
 
-    ``department`` is the first key; additional facts can be added without a
-    schema change.
+    This table is the **semantic (long-term) memory store**: durable facts about
+    a user (e.g. ``department``, preferences, role). It must NEVER hold chat
+    transcripts -- those live in the Postgres LangGraph checkpointer (episodic
+    memory). Keys are free-form strings, so new facts can be added without a
+    schema change; each fact is upserted by ``(user_id, key)``.
     """
 
     __tablename__ = "user_memory"
@@ -161,7 +143,6 @@ class UserMemory(Base):
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
 
-# Engine / session --------------------------------------------------------------
 
 engine = create_async_engine(DATABASE_URL)
 async_session_maker = async_sessionmaker(engine, expire_on_commit=False)

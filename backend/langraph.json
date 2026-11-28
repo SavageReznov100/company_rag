@@ -1,0 +1,7 @@
+{
+    "dependencies": ["."],
+    "graphs": {
+      "agent": "./app/studio_graph.py:chat"
+    },
+    "env": ".env"
+  }

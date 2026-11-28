@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi_users import schemas
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,20 +28,17 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """Body for ``POST /chat``.
+  
 
-    ``messages`` is the full conversation history (preferred); ``message``
-    is kept for backward compatibility with a single-turn payload.
-    ``conversation_id`` identifies the client-side conversation the
-    messages belong to.
-    """
-
+    message: str | None = Field(default=None, min_length=1, max_length=2000)
     messages: list[ChatMessage] | None = None
-    message: str | None = Field(default=None, max_length=2000)
     conversation_id: str | None = None
 
 
 class ChatResponse(BaseModel):
+    """Full transcript from the checkpoint after this turn, plus thread id."""
+
+    conversation_id: str
     messages: list[ChatMessage]
     next_node: str | None = None
 
@@ -130,4 +128,33 @@ class UserAdminRead(BaseModel):
     is_superuser: bool
     is_verified: bool
     roles: list[str] = []
-    departments: list[str] = []
+
+
+AnswerStyle = Literal["concise", "balanced", "detailed"]
+
+
+class ProfileRead(BaseModel):
+    """User profile, backed by semantic memory (``UserMemory`` facts)."""
+
+    email: str
+    full_name: str | None = None
+    preferred_name: str | None = None
+    job_title: str | None = None
+    department: str | None = None
+    answer_style: AnswerStyle | None = None
+    language: str | None = None
+
+
+class ProfileUpdate(BaseModel):
+    """Partial profile update. An empty string clears a field."""
+
+    full_name: str | None = Field(default=None, max_length=120)
+    preferred_name: str | None = Field(default=None, max_length=120)
+    job_title: str | None = Field(default=None, max_length=120)
+    department: str | None = Field(default=None, max_length=120)
+    answer_style: AnswerStyle | Literal[""] | None = None
+    language: str | None = Field(default=None, max_length=40)
+
+
+class DepartmentAssign(BaseModel):
+    department: str = Field(min_length=1, max_length=120)

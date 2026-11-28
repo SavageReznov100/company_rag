@@ -4,6 +4,7 @@ import os
 import uuid
 from pathlib import Path
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from langchain_core.documents import Document
@@ -19,7 +20,7 @@ from app.ingestion.loaders.pipeline import (
     document_final_word,
     sanitize_metadata,
 )
-from app.ingestion.versioning.manager import prepare_new_version, update_current_version
+from app.ingestion.versioning.manager import prepare_new_version, activate_version
 from app.llm.models.models import embeddings
 
 EMBEDDING_BATCH_SIZE: int = 20
@@ -32,7 +33,7 @@ def _default_embeddings() -> Embeddings:
 def _default_pinecone_index() -> Index:
     """Build the default Pinecone index handle (raw SDK client)."""
     pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
-    index_name = os.getenv("PINECONE_INDEX_NAME") or os.getenv("PINECONE_INDEX")
+    index_name = os.environ["PINECONE_INDEX"]
     return pc.Index(index_name)
 
 
@@ -149,16 +150,13 @@ async def documentEmbedding(
     db: AsyncSession,
     doc_id: str,
     department:str,
-    version:str,
+    version:int,
     document_path: str,
     embeddings: Embeddings | None = None,
     pinecone_index: Index | None = None,
     batch_size: int = EMBEDDING_BATCH_SIZE,
 ) -> None:
     """Load, chunk, and embed the documents under *document_path* into Pinecone."""
-    # The caller (POST /embeddings) already created the version row via
-    # prepare_new_version and passes its number here; preparing another
-    # version inside this function would create a duplicate row.
     logger.info("Embedding version {} for doc_id {}", version, doc_id)
 
     article_docs = await _collect_documents(document_path)
@@ -257,6 +255,16 @@ async def documentEmbedding(
             failed_batches,
             total_batches,
         )
+        await db.execute(
+            text("""
+                UPDATE documents_version
+                SET status = 'failed'
+                WHERE doc_id = :doc_id
+                  AND version = :version
+            """),
+            {"doc_id": doc_id, "version": version},
+        )
+        await db.commit()
         raise RuntimeError(
             f"Embedding failed for {failed_batches}/{total_batches} batch(es); "
             "the document version was not marked current."
@@ -264,7 +272,7 @@ async def documentEmbedding(
 
     logger.info("Finished embeddings. Processed {} total documents.", len(all_docs))
 
-    await update_current_version(db, doc_id, version)
+    await activate_version(db, doc_id, version)
 
 '''
 async def _main() -> None:

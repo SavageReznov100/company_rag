@@ -1,50 +1,57 @@
 import os
-import getpass
+from pathlib import Path
 
-
-from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
-from langchain_cohere import CohereEmbeddings, CohereRerank,ChatCohere
+from langchain_cohere import CohereEmbeddings, CohereRerank, ChatCohere
 from langchain_google_genai import ChatGoogleGenerativeAI
+from app.agents.ratelimiter import rate_limiter
 
 
-load_dotenv()
-
-model = ChatOllama(
+model3 = ChatOllama(
     base_url="https://ollama.com",
     model="gemma4:cloud",
     temperature=0,
     client_kwargs={
         "headers": {"Authorization": f"Bearer {os.getenv('OLLAMA_API_KEY')}"},
     },
+    rate_limiter=rate_limiter,
 )
 
 
-model3 = ChatGoogleGenerativeAI(model="gemini-3.6-flash", google_api_key=os.getenv('GOOGLE_API_KEY')) 
+google_api_key = os.getenv("GOOGLE_API_KEY")
+if not google_api_key:
+    raise RuntimeError(
+        "GOOGLE_API_KEY is not set. Start the service via `varlock run -- ...` "
+        "so env is loaded from backend/.env.schema."
+    )
+
+model = ChatGoogleGenerativeAI(model="gemini-3.6-flash", google_api_key=google_api_key, rate_limiter=rate_limiter) 
 
 
-if not os.environ.get("COHERE_API_KEY"):
-    os.environ["COHERE_API_KEY"] = getpass.getpass("Enter API key for Cohere: ")
+cohere_api_key = os.getenv("COHERE_API_KEY")
+if not cohere_api_key:
+    raise RuntimeError(
+        "COHERE_API_KEY is not set. Populate backend/.env (or the container "
+        "environment) before starting the service."
+    )
 
 model2 = ChatCohere(
-    cohere_api_key=os.getenv("COHERE_API_KEY"),
+    cohere_api_key=cohere_api_key,
     model=os.getenv("COHERE_EMBED_MODEL", "command-r7b-12-2024"),
+    rate_limiter=rate_limiter,
 ) 
 
 embeddings = CohereEmbeddings(
-    cohere_api_key=os.getenv("COHERE_API_KEY"),
+    cohere_api_key=cohere_api_key,
     model=os.getenv("COHERE_EMBED_MODEL", "embed-english-v3.0"),
 )
 
 reranker = CohereRerank(
-    cohere_api_key=os.getenv("COHERE_API_KEY"),
+    cohere_api_key=cohere_api_key,
     model=os.getenv("COHERE_RERANKER_MODEL", "rerank-english-v2.0"),
     top_n=10,
 )
 
-
-
-# Requires JINA_API_KEY in .env; without it Jina rejects the request with 401.
 jina_api_key = os.getenv("JINA_API_KEY")
 
 jina_reranker ={"url" :"https://api.jina.ai/v1/rerank" , "headers" : {
@@ -52,13 +59,5 @@ jina_reranker ={"url" :"https://api.jina.ai/v1/rerank" , "headers" : {
     "Authorization": f"Bearer {jina_api_key}" if jina_api_key else ""
 } , "data" : {"model" :"jina-reranker-v3.5" , "top_n": 3,}}
 
-def get_weather(city: str) -> str:
-    """Get weather for a given city."""
-    return f"It's always sunny in {city}!"
 
 
-if __name__ == "__main__":
-    result = model3.invoke("What's the weather in San Francisco?")
-    print(result.content)
-
-    get_weather(city="San Francisco")

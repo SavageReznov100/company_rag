@@ -1,6 +1,13 @@
 "use client";
 
-import { IconAlertCircle, IconChevronDown, IconCopy } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  IconAlertCircle,
+  IconCheck,
+  IconChevronDown,
+  IconCopy,
+  IconRefresh,
+} from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import {
   MessageScroller,
@@ -11,6 +18,8 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { cn } from "@/lib/utils";
+import { Markdown } from "./markdown";
+import type { ThreadGroup } from "./time";
 
 export type Turn = {
   id: string;
@@ -25,7 +34,7 @@ export type Thread = {
   title: string;
   preview: string;
   updated: string;
-  group: "today" | "yesterday" | "week";
+  group: ThreadGroup;
   pinned?: boolean;
   turns: Turn[];
 };
@@ -34,13 +43,51 @@ const easeOut = "ease-[cubic-bezier(0.23,1,0.32,1)]";
 const press = `${easeOut} transition-[scale,background-color] duration-150 active:scale-[0.96] motion-reduce:active:scale-100`;
 const enter = `${easeOut} motion-reduce:slide-in-from-bottom-0 fade-in slide-in-from-bottom-1 animate-in duration-200`;
 
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  return (
+    <Button
+      aria-label={copied ? "Copied" : "Copy"}
+      className={cn(press, "size-6.5 rounded-lg text-muted-foreground")}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => setCopied(false), 1500);
+        } catch {
+          // Clipboard unavailable (e.g. insecure context) — ignore.
+        }
+      }}
+      size="icon-sm"
+      variant="ghost"
+    >
+      {copied ? <IconCheck stroke={2} /> : <IconCopy stroke={1.8} />}
+    </Button>
+  );
+}
+
 type Props = {
   thread: Thread | null;
   recent: Thread[];
   onOpen: (id: string) => void;
+  onRetry: () => void;
+  retryDisabled?: boolean;
 };
 
-export function Conversation({ thread, recent, onOpen }: Props) {
+export function Conversation({
+  thread,
+  recent,
+  onOpen,
+  onRetry,
+  retryDisabled,
+}: Props) {
   if (!thread) {
     return (
       <div className="flex grow items-center justify-center px-8">
@@ -50,7 +97,7 @@ export function Conversation({ thread, recent, onOpen }: Props) {
               How can I help you today?
             </h1>
             <p className="text-[15px]/5.5 text-muted-foreground">
-              Ask a question about your documents and I'll search them to find
+              Ask a question about your documents and I&apos;ll search them to find
               an answer.
             </p>
           </div>
@@ -66,11 +113,14 @@ export function Conversation({ thread, recent, onOpen }: Props) {
                   onClick={() => onOpen(t.id)}
                   type="button"
                 >
-                  <span className="flex grow flex-col gap-0.5">
-                    <span className="font-medium text-sm/4.5">{t.title}</span>
-                    <span className="text-muted-foreground text-xs">
+                  <span className="flex min-w-0 grow flex-col gap-0.5">
+                    <span className="truncate font-medium text-sm/4.5">{t.title}</span>
+                    <span className="truncate text-muted-foreground text-xs">
                       {t.preview}
                     </span>
+                  </span>
+                  <span className="shrink-0 text-muted-foreground text-xs">
+                    {t.updated}
                   </span>
                 </button>
               ))}
@@ -93,19 +143,11 @@ export function Conversation({ thread, recent, onOpen }: Props) {
                   key={turn.id}
                   messageId={turn.id}
                 >
-                  <div className="max-w-105 rounded-[20px] bg-muted px-4 py-2.5 text-[15px]/5.5">
+                  <div className="max-w-105 whitespace-pre-wrap break-words rounded-[20px] bg-muted px-4 py-2.5 text-[15px]/5.5">
                     {turn.text}
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
-                    <Button
-                      aria-label="Copy"
-                      className={cn(press, "size-6.5 rounded-lg text-muted-foreground")}
-                      onClick={() => navigator.clipboard.writeText(turn.text)}
-                      size="icon-sm"
-                      variant="ghost"
-                    >
-                      <IconCopy stroke={1.8} />
-                    </Button>
+                    <CopyButton text={turn.text} />
                   </div>
                 </MessageScrollerItem>
               ) : (
@@ -120,9 +162,21 @@ export function Conversation({ thread, recent, onOpen }: Props) {
                         className="mt-px size-4 shrink-0 text-destructive"
                         stroke={2}
                       />
-                      <p className="text-[13px]/5 text-destructive/80">
+                      <p className="grow text-[13px]/5 text-destructive/80">
                         The response failed. Please try again.
                       </p>
+                      {turn.id === thread.turns[thread.turns.length - 1]?.id && (
+                        <Button
+                          className={cn(press, "-my-1 h-7 gap-1.5 rounded-lg text-[13px]")}
+                          disabled={retryDisabled}
+                          onClick={onRetry}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <IconRefresh className="size-3.5" stroke={2} />
+                          Retry
+                        </Button>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -131,22 +185,10 @@ export function Conversation({ thread, recent, onOpen }: Props) {
                           Thinking…
                         </div>
                       )}
-                      {turn.text && (
-                        <p className="text-[15px]/6 whitespace-pre-wrap">
-                          {turn.text}
-                        </p>
-                      )}
+                      {turn.text && <Markdown>{turn.text}</Markdown>}
                       {!turn.streaming && (
                         <div className="-ml-1.5 flex items-center gap-0.5">
-                          <Button
-                            aria-label="Copy"
-                            className={cn(press, "size-6.5 rounded-lg text-muted-foreground")}
-                            onClick={() => navigator.clipboard.writeText(turn.text)}
-                            size="icon-sm"
-                            variant="ghost"
-                          >
-                            <IconCopy stroke={1.8} />
-                          </Button>
+                          <CopyButton text={turn.text} />
                         </div>
                       )}
                     </>

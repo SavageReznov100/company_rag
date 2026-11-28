@@ -44,7 +44,7 @@ async def prepare_new_version(
                 "doc_id": doc_id,
                 "title": title,
                 "department": department,
-                "current_version": 0,
+                "current_version": 1,
             },
         )
 

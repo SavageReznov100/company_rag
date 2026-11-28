@@ -2,63 +2,48 @@ services:
   backend:
     build:
       context: ./backend
-    image: icsl-rag-backend:latest
+    image: rag-backend:latest
     ports:
       - "8000:8000"
+    # No .env file is mounted: varlock (the image ENTRYPOINT) resolves every
+    # value from backend/.env.schema + Infisical at container start. Only the
+    # Infisical machine-identity creds ("secret zero") and non-secret overrides
+    # are passed in — `make up` supplies them from backend/.env.local.
     environment:
-      # Override the .env value so the container reaches Postgres by service name.
-      DATABASE_URL: postgresql+psycopg://rag:ragpassword@postgres:5432/rag
+      APP_ENV: ${APP_ENV:-development}
+      POSTGRES_HOST: postgres
+      INFISICAL_CLIENT_ID: ${INFISICAL_CLIENT_ID:?run via `make up` (reads backend/.env.local)}
+      INFISICAL_CLIENT_SECRET: ${INFISICAL_CLIENT_SECRET:?run via `make up` (reads backend/.env.local)}
     volumes:
-      # Persist uploaded/ingested files.
       - backend_data:/app/data
-      # Mount the local .env read-only so `load_dotenv()` picks it up at startup
-      # (this keeps secrets out of the image and matches local dev behavior).
-      - ./backend/.env:/app/.env:ro
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - rag-network
 
   frontend:
     build:
       context: ./client
       args:
-        # The browser calls the backend directly, so use the host-reachable URL.
         NEXT_PUBLIC_API_URL: http://localhost:8000
-    image: icsl-rag-frontend:latest
+    image: rag-frontend:latest
     ports:
       - "3000:3000"
     depends_on:
       - backend
     restart: unless-stopped
+    networks:
+      - rag-network
 
-  redis:
-    image: redis:alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: ["redis-server", "--appendonly", "yes"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  redis-insight:
-    image: redis/redisinsight:latest
-    ports:
-      - "5540:5540"
-    depends_on:
-      - redis
-    restart: unless-stopped
 
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: rag
-      POSTGRES_PASSWORD: ragpassword
+      # Injected by `make up` (varlock) from Infisical.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run via `make up` so varlock injects POSTGRES_PASSWORD}
       POSTGRES_DB: rag
     ports:
       - "5432:5432"
@@ -70,8 +55,25 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    networks:
+      - rag-network
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - rag-network
 
 volumes:
   backend_data:
-  redis_data:
   postgres_data:
+
+networks:
+  rag-network:
+    driver: bridge

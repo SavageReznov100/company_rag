@@ -14,6 +14,10 @@ Rules:
 - Only JSON
 - Queries must be semantically different but intent-aligned
 
+Use the user context (if any) only to disambiguate terminology, e.g. the
+user's department or role. Do not add facts that are not in the question.
+{user_context}
+
 Original question:
 {question}
 """
