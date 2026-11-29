@@ -1,7 +1,8 @@
 import axios from "axios";
 
 export const axiosClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000",
+  // Same-origin by default: next.config.ts rewrites /api/* to the backend.
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "/api",
   // Send the httpOnly auth cookie with every request.
   withCredentials: true,
 });

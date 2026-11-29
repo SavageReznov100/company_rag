@@ -25,8 +25,12 @@ COPY . .
 
 # NEXT_PUBLIC_* variables are inlined into the client bundle at build time,
 # so they must be supplied here (via build arg) rather than at runtime.
+# Leave NEXT_PUBLIC_API_URL unset so the browser calls the same-origin /api proxy.
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+# Backend URL the /api/* rewrite forwards to (compiled into the build).
+ARG API_PROXY_TARGET
+ENV API_PROXY_TARGET=${API_PROXY_TARGET}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN pnpm run build
