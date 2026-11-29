@@ -122,14 +122,19 @@ TOKEN_LIFETIME_SECONDS = 3600
 bearer_transport = BearerTransport(tokenUrl="auth/jwt/login")
 
 # httpOnly cookie for the browser: JavaScript can't read it, so an XSS bug
-# can't steal the token. SameSite=Lax blocks cross-site POSTs (CSRF).
-# Secure (HTTPS-only) in production; off in dev so http://localhost works.
+# can't steal the token.
+# In production the frontend and API live on different sites (e.g. two
+# *.onrender.com subdomains — onrender.com is a public suffix), so the cookie
+# must be SameSite=None (which browsers only accept together with Secure).
+# CSRF is still limited by the CORS allow-list below. In dev, localhost:3000
+# and localhost:8000 are same-site, so Lax over plain http works.
+IS_PRODUCTION = os.environ.get("APP_ENV", "development") == "production"
 cookie_transport = CookieTransport(
     cookie_name="rag_auth",
     cookie_max_age=TOKEN_LIFETIME_SECONDS,
     cookie_httponly=True,
-    cookie_secure=os.environ.get("APP_ENV", "development") == "production",
-    cookie_samesite="lax",
+    cookie_secure=IS_PRODUCTION,
+    cookie_samesite="none" if IS_PRODUCTION else "lax",
 )
 
 
