@@ -92,7 +92,7 @@ export function ChatSidebar({
         <SidebarMenu className="gap-0.5 pt-1">
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="h-7.5 gap-2 px-2 text-[13px] data-active:bg-muted"
+              className="h-7.5 gap-2 px-2 text-[13px] data-active:bg-sidebar-accent data-active:font-medium data-active:[&_svg]:text-primary hover:bg-sidebar-accent/60"
               isActive={view === "chat"}
               onClick={() => onViewChange("chat")}
             >
@@ -102,7 +102,7 @@ export function ChatSidebar({
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="h-7.5 gap-2 px-2 text-[13px] data-active:bg-muted"
+              className="h-7.5 gap-2 px-2 text-[13px] data-active:bg-sidebar-accent data-active:font-medium data-active:[&_svg]:text-primary hover:bg-sidebar-accent/60"
               isActive={view === "documents"}
               onClick={() => onViewChange("documents")}
             >
@@ -135,7 +135,7 @@ export function ChatSidebar({
                         <input
                           aria-label="Thread name"
                           autoFocus
-                          className="h-7 w-full rounded-md border border-primary bg-background px-2 text-[13px] outline-none ring-3 ring-primary/20"
+                          className="h-7 w-full rounded-md border border-primary bg-card px-2 text-[13px] outline-none ring-3 ring-primary/20"
                           onBlur={commitRename}
                           onChange={(event) => setName(event.target.value)}
                           onFocus={(event) => event.target.select()}
@@ -148,7 +148,7 @@ export function ChatSidebar({
                       ) : (
                         <>
                           <SidebarMenuButton
-                            className="h-7 px-2 text-[13px] data-active:bg-muted"
+                            className="h-7 px-2 text-[13px] data-active:bg-sidebar-accent data-active:font-medium data-active:[&_svg]:text-primary hover:bg-sidebar-accent/60"
                             isActive={view === "chat" && t.id === activeId}
                             onClick={() => onSelect(t.id)}
                           >
@@ -212,13 +212,13 @@ export function ChatSidebar({
           <DropdownMenuTrigger
             render={
               <button
-                className="flex h-14 w-full items-center gap-2.5 px-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 aria-expanded:bg-muted/60"
+                className="flex h-14 w-full items-center gap-2.5 px-3 text-left outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:bg-sidebar-accent/60 aria-expanded:bg-sidebar-accent/60"
                 type="button"
               />
             }
           >
             <Avatar className="size-7.5 rounded-lg">
-              <AvatarFallback className="rounded-lg">{user.initials}</AvatarFallback>
+              <AvatarFallback className="rounded-lg bg-primary/12 font-medium text-primary">{user.initials}</AvatarFallback>
             </Avatar>
             <span className="flex min-w-0 grow flex-col gap-px">
               <span className="truncate font-medium text-[13px]">{user.name}</span>
@@ -235,7 +235,7 @@ export function ChatSidebar({
           >
             <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-2.5">
               <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">{user.initials}</AvatarFallback>
+                <AvatarFallback className="rounded-lg bg-primary/12 font-medium text-primary">{user.initials}</AvatarFallback>
               </Avatar>
               <div className="flex min-w-0 flex-col gap-px">
                 <span className="font-medium text-[13px]">{user.name}</span>

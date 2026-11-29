@@ -35,7 +35,7 @@ export function Composer({ draft, onDraft, streaming, onSend }: Props) {
       <div
         className={cn(
           easeOut,
-          "flex flex-col gap-2.5 rounded-3xl border border-border bg-background p-3 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_8px_24px_oklch(0_0_0/0.05)] transition-[box-shadow,border-color] duration-150 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/12",
+          "flex flex-col gap-2.5 rounded-3xl border border-border bg-card p-3 shadow-[0_1px_2px_oklch(0.3_0.04_60/0.05),0_10px_28px_oklch(0.3_0.04_60/0.07)] transition-[box-shadow,border-color] duration-150 focus-within:border-primary/70 focus-within:ring-4 focus-within:ring-primary/12",
         )}
       >
         <Textarea
@@ -73,7 +73,7 @@ export function Composer({ draft, onDraft, streaming, onSend }: Props) {
               press,
               round,
               !canSend &&
-                "bg-muted text-muted-foreground/70 hover:bg-muted disabled:opacity-100",
+                "bg-secondary text-muted-foreground/70 shadow-none hover:bg-secondary disabled:opacity-100",
             )}
             disabled={!canSend}
             size="icon-sm"

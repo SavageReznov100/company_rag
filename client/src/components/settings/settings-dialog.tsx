@@ -110,8 +110,8 @@ function SettingsForm({ profile, onDone }: { profile: Profile; onDone: () => voi
         {SECTIONS.map(({ id, label, icon: Icon }) => (
           <button
             className={cn(
-              "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors hover:bg-muted",
-              section === id && "bg-muted font-medium",
+              "flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors duration-150 hover:bg-accent/60",
+              section === id && "bg-accent font-medium [&_svg]:text-primary",
             )}
             key={id}
             onClick={() => setSection(id)}
@@ -182,7 +182,7 @@ function SettingsForm({ profile, onDone }: { profile: Profile; onDone: () => voi
           ) : (
             <>
               <Row hint="How long and thorough answers should be." label="Answer style">
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="radiogroup">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1" role="radiogroup">
                   {STYLES.map((s) => {
                     const selected = (draft.answer_style || "balanced") === s.value;
                     return (
@@ -191,7 +191,7 @@ function SettingsForm({ profile, onDone }: { profile: Profile; onDone: () => voi
                         className={cn(
                           "h-7 rounded-md text-[13px] transition-colors",
                           selected
-                            ? "bg-background font-medium shadow-xs"
+                            ? "bg-card font-medium text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground",
                         )}
                         key={s.value}

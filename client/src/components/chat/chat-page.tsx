@@ -220,7 +220,7 @@ export function ChatPage() {
         view={view}
       />
       <SidebarInset className="min-h-0 bg-background">
-        <header className="flex h-13 shrink-0 items-center gap-2.5 border-b px-4">
+        <header className="sticky top-0 z-10 flex h-13 shrink-0 items-center gap-2.5 border-b bg-background/85 px-4 backdrop-blur-md">
           <SidebarTrigger className="size-7.5 rounded-lg text-muted-foreground">
             <IconLayoutSidebar className="size-4" stroke={1.8} />
           </SidebarTrigger>

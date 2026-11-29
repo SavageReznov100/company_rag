@@ -13,6 +13,8 @@ import { UploadDialog } from "@/components/forms/upload-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { selectClass } from "@/components/settings/department-gate";
+import { cn } from "@/lib/utils";
 
 const ALL = "__all__";
 
@@ -48,7 +50,7 @@ export function DocumentsPage() {
       <div className="mx-auto flex w-full max-w-200 flex-col gap-5 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
-            <h1 className="font-semibold text-2xl tracking-[-0.02em]">Documents</h1>
+            <h1 className="font-serif text-4xl/10">Documents</h1>
             <p className="text-muted-foreground text-sm">
               Everything the assistant can search when answering.
               {data && ` ${data.length} document${data.length === 1 ? "" : "s"}.`}
@@ -68,7 +70,7 @@ export function DocumentsPage() {
             />
             <Input
               aria-label="Search documents"
-              className="pl-8"
+              className="bg-card pl-8"
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by title…"
               value={query}
@@ -76,7 +78,7 @@ export function DocumentsPage() {
           </div>
           <select
             aria-label="Filter by department"
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:w-48"
+            className={cn(selectClass, "sm:w-48")}
             onChange={(e) => setDepartment(e.target.value)}
             value={department}
           >
@@ -89,7 +91,7 @@ export function DocumentsPage() {
           </select>
         </div>
 
-        <div className="overflow-hidden rounded-xl border">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_oklch(0.3_0.04_60/0.04)]">
           {isLoading ? (
             <ul className="divide-y">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -131,10 +133,10 @@ export function DocumentsPage() {
             <ul className="divide-y">
               {filtered.map((doc) => (
                 <li
-                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40"
+                  className="flex items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-accent/40"
                   key={doc.doc_id}
                 >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
                     <IconFileText className="size-4" stroke={1.8} />
                   </div>
                   <div className="flex min-w-0 grow flex-col gap-1">
@@ -143,7 +145,7 @@ export function DocumentsPage() {
                     </span>
                     <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
                       {doc.department && (
-                        <span className="truncate rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
+                        <span className="truncate rounded-md bg-secondary px-1.5 py-0.5 font-medium text-foreground/80">
                           {doc.department}
                         </span>
                       )}

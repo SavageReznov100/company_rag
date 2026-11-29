@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
+import { IconSparkles } from "@tabler/icons-react";
 import { connectApi } from "@/api/connect.api";
 import {
   useDepartmentOptions,
@@ -11,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { selectClass } from "@/components/settings/department-gate";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAuth } from "./auth-context";
 
@@ -62,13 +65,24 @@ export function AuthPage() {
   const isSignIn = mode === "signin";
 
   return (
-    <div className="flex min-h-dvh items-center justify-center">
-      <div className="flex flex-1 flex-col justify-center px-4 py-10 lg:px-6">
-        <div className="sm:mx-auto sm:w-full sm:max-w-sm">
-          <h3 className="text-balance text-center font-semibold text-foreground text-lg dark:text-foreground">
-            {isSignIn ? "Welcome Back" : "Create your account"}
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklch,var(--primary)_10%,transparent),transparent)]"
+      />
+      <div className="relative flex flex-1 flex-col justify-center px-4 py-10 lg:px-6">
+        <div className="fade-in slide-in-from-bottom-1 animate-in duration-300 ease-(--ease-out) motion-reduce:slide-in-from-bottom-0 sm:mx-auto sm:w-full sm:max-w-sm">
+          <div className="mb-6 flex items-center justify-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(1_0_0/0.14)]">
+              <IconSparkles className="size-4" stroke={2} />
+            </span>
+            <span className="font-medium text-sm tracking-tight">Company Knowledge</span>
+          </div>
+          <div className="rounded-2xl border bg-card px-6 py-7 shadow-[0_1px_2px_oklch(0.3_0.04_60/0.05),0_12px_32px_oklch(0.3_0.04_60/0.07)]">
+          <h3 className="text-balance text-center font-serif text-[32px]/9 text-foreground">
+            {isSignIn ? "Welcome back" : "Create your account"}
           </h3>
-          <p className="text-pretty text-center text-muted-foreground text-sm dark:text-muted-foreground">
+          <p className="mt-1.5 text-pretty text-center text-muted-foreground text-sm">
             {isSignIn
               ? "Enter your credentials to access your account."
               : "Create an account to start chatting with your documents."}
@@ -98,7 +112,7 @@ export function AuthPage() {
             )}
             <div>
               <Label
-                className="font-medium text-foreground text-sm dark:text-foreground"
+                className="font-medium text-foreground text-sm"
                 htmlFor="email"
               >
                 Email
@@ -117,7 +131,7 @@ export function AuthPage() {
             </div>
             <div>
               <Label
-                className="font-medium text-foreground text-sm dark:text-foreground"
+                className="font-medium text-foreground text-sm"
                 htmlFor="password"
               >
                 Password
@@ -143,7 +157,7 @@ export function AuthPage() {
                   Department
                 </Label>
                 <select
-                  className="mt-2 h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+                  className={cn(selectClass, "mt-2")}
                   disabled={departments.isLoading}
                   id="department"
                   name="department"
@@ -179,7 +193,7 @@ export function AuthPage() {
               </div>
             )}
             <Button
-              className="mt-4 w-full py-2 font-medium"
+              className="mt-2 h-9 w-full font-medium"
               disabled={loading}
               type="submit"
             >
@@ -187,11 +201,12 @@ export function AuthPage() {
               {isSignIn ? "Sign in" : "Sign up"}
             </Button>
           </form>
+          </div>
 
-          <p className="mt-6 text-pretty text-center text-muted-foreground text-sm dark:text-muted-foreground">
+          <p className="mt-6 text-pretty text-center text-muted-foreground text-sm">
             {isSignIn ? "Don't have an account?" : "Already have an account?"}{" "}
             <button
-              className="font-medium text-primary hover:text-primary/90 dark:text-primary dark:hover:text-primary/90"
+              className="font-medium text-primary underline decoration-primary/30 underline-offset-4 transition-colors hover:decoration-primary"
               onClick={() => setMode(isSignIn ? "signup" : "signin")}
               type="button"
             >
@@ -200,10 +215,10 @@ export function AuthPage() {
           </p>
 
           {isSignIn && (
-            <p className="mt-4 text-pretty text-center text-muted-foreground text-sm dark:text-muted-foreground">
+            <p className="mt-4 text-pretty text-center text-muted-foreground text-sm">
               Forgot your password?{" "}
               <a
-                className="font-medium text-primary hover:text-primary/90 dark:text-primary dark:hover:text-primary/90"
+                className="font-medium text-primary underline decoration-primary/30 underline-offset-4 transition-colors hover:decoration-primary"
                 href="#"
               >
                 Reset password

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 export const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30";
+  "h-8 w-full cursor-pointer rounded-lg border border-input bg-card px-2.5 text-sm outline-none transition-[border-color,box-shadow] duration-150 hover:border-[color-mix(in_oklch,var(--input),var(--foreground)_12%)] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Blocking prompt for users who have no department yet (e.g. pre-existing accounts). */
 export function DepartmentGate({ open }: { open: boolean }) {

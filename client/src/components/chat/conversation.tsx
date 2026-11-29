@@ -93,8 +93,8 @@ export function Conversation({
       <div className="flex grow items-center justify-center px-8">
         <div className={cn(enter, "flex w-full max-w-160 flex-col gap-10")}>
           <div className="flex flex-col gap-1.5">
-            <h1 className="font-semibold text-[34px]/10 tracking-[-0.025em]">
-              How can I help you today?
+            <h1 className="font-serif text-[44px]/12 tracking-[-0.01em]">
+              How can I help you <em className="text-primary">today?</em>
             </h1>
             <p className="text-[15px]/5.5 text-muted-foreground">
               Ask a question about your documents and I&apos;ll search them to find
@@ -108,7 +108,7 @@ export function Conversation({
               </p>
               {recent.map((t) => (
                 <button
-                  className="-mx-2 flex h-13 items-center gap-3.5 rounded-lg not-last:border-muted not-last:border-b px-2 text-left transition-colors hover:bg-muted/60"
+                  className="-mx-2 flex h-13 items-center gap-3.5 rounded-lg not-last:border-border not-last:border-b px-2 text-left transition-colors duration-150 hover:bg-accent/70"
                   key={t.id}
                   onClick={() => onOpen(t.id)}
                   type="button"
@@ -143,7 +143,7 @@ export function Conversation({
                   key={turn.id}
                   messageId={turn.id}
                 >
-                  <div className="max-w-105 whitespace-pre-wrap break-words rounded-[20px] bg-muted px-4 py-2.5 text-[15px]/5.5">
+                  <div className="max-w-105 whitespace-pre-wrap break-words rounded-[20px] rounded-br-md bg-secondary px-4 py-2.5 text-[15px]/5.5 text-secondary-foreground">
                     {turn.text}
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within/turn:opacity-100 group-hover/turn:opacity-100">
@@ -157,7 +157,7 @@ export function Conversation({
                   messageId={turn.id}
                 >
                   {turn.error ? (
-                    <div className="flex items-start gap-3 rounded-xl bg-destructive/5 px-4 py-3.5 ring-1 ring-destructive/15">
+                    <div className="flex items-start gap-3 rounded-xl bg-destructive/6 px-4 py-3.5 ring-1 ring-destructive/20">
                       <IconAlertCircle
                         className="mt-px size-4 shrink-0 text-destructive"
                         stroke={2}
@@ -181,8 +181,9 @@ export function Conversation({
                   ) : (
                     <>
                       {turn.streaming && !turn.text && (
-                        <div className="flex items-center gap-2 font-medium text-[13px] text-primary animate-pulse">
-                          Thinking…
+                        <div className="flex items-center gap-2 font-medium text-[13px] text-primary">
+                          <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+                          <span className="animate-pulse">Thinking…</span>
                         </div>
                       )}
                       {turn.text && <Markdown>{turn.text}</Markdown>}
@@ -201,7 +202,7 @@ export function Conversation({
         <MessageScrollerButton
           className={cn(
             easeOut,
-            "bottom-2 h-8 gap-1.5 rounded-full border-border bg-background px-3.5 font-medium text-[13px] shadow-xs transition-[translate,scale,opacity,background-color]",
+            "bottom-2 h-8 gap-1.5 rounded-full border-border bg-card px-3.5 font-medium text-[13px] shadow-xs transition-[translate,scale,opacity,background-color]",
           )}
           size="sm"
           variant="outline"

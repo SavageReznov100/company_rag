@@ -9,6 +9,7 @@ import { Loader2, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { selectClass } from "@/components/settings/department-gate";
 import {
   useGetDocuments,
   useGetUserMemory,
@@ -170,7 +171,7 @@ export default function FileUpload({
         size="sm"
         onClick={openPicker}
         className={cn(
-          "w-full justify-between",
+          "w-full justify-between border-dashed hover:border-primary/50 hover:bg-accent/40",
           status === "error" && "border-destructive/50",
         )}
       >
@@ -188,7 +189,7 @@ export default function FileUpload({
           <div
             className={cn(
               "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs",
-              "bg-muted border-border text-foreground",
+              "bg-secondary border-border text-foreground",
             )}
           >
             <Paperclip className="size-3.5 text-muted-foreground" />
@@ -265,7 +266,7 @@ export default function FileUpload({
                   }
                 }}
                 disabled={isLoadingDocuments || !documents?.length}
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className={selectClass}
               >
                 <option value="">-- Choose a document --</option>
                 {documents?.map((doc) => (
@@ -291,9 +292,9 @@ export default function FileUpload({
                 <span>Uploading…</span>
                 <span>{progress}%</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-border overflow-hidden">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                 <div
-                  className="h-full bg-primary transition-all duration-300"
+                  className="h-full bg-primary transition-[width] duration-300 ease-(--ease-out)"
                   style={{ width: `${progress}%` }}
                 />
               </div>

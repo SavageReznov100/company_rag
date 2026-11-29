@@ -32,7 +32,7 @@ const components: Components = {
   li: (rest) => <li className="pl-0.5" {...omitNode(rest)} />,
   a: (rest) => (
     <a
-      className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+      className="font-medium text-primary underline decoration-primary/35 underline-offset-3 transition-colors hover:decoration-primary"
       rel="noreferrer"
       target="_blank"
       {...omitNode(rest)}
@@ -40,7 +40,7 @@ const components: Components = {
   ),
   blockquote: (rest) => (
     <blockquote
-      className="my-3 border-l-2 border-border pl-3 text-muted-foreground"
+      className="my-3 border-l-2 border-primary/50 pl-3 text-muted-foreground italic"
       {...omitNode(rest)}
     />
   ),
@@ -48,7 +48,7 @@ const components: Components = {
   pre: ({ className, ...rest }) => (
     <pre
       className={cn(
-        "my-3 overflow-x-auto rounded-lg bg-muted px-3.5 py-3 font-mono text-[13px]/5",
+        "my-3 overflow-x-auto rounded-lg border bg-card px-3.5 py-3 font-mono text-[13px]/5",
         className,
       )}
       {...omitNode(rest)}
@@ -61,7 +61,7 @@ const components: Components = {
         className={cn(
           isBlock
             ? "font-mono"
-            : "rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]",
+            : "rounded bg-secondary px-1 py-0.5 font-mono text-[0.9em] text-[color-mix(in_oklch,var(--primary),var(--foreground)_35%)]",
           className,
         )}
         {...omitNode(rest)}
@@ -69,12 +69,12 @@ const components: Components = {
     );
   },
   table: (rest) => (
-    <div className="my-3 overflow-x-auto rounded-lg border">
+    <div className="my-3 overflow-x-auto rounded-lg border bg-card">
       <table className="w-full border-collapse text-sm" {...omitNode(rest)} />
     </div>
   ),
   th: (rest) => (
-    <th className="border-b bg-muted/50 px-3 py-2 text-left font-medium" {...omitNode(rest)} />
+    <th className="border-b bg-secondary/60 px-3 py-2 text-left font-medium" {...omitNode(rest)} />
   ),
   td: (rest) => (
     <td className="border-b px-3 py-2 align-top [tr:last-child_&]:border-b-0" {...omitNode(rest)} />
